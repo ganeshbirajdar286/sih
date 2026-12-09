@@ -1,0 +1,29 @@
+name: backend_lint
+
+on: workflow_call
+
+jobs:
+  strategy:
+    fail-fast: false
+
+    frontend-lint:
+      runs-on: ubuntu-latest
+
+      steps:
+        - name: code checkout
+          uses: actions/checkout@v7
+
+        - name: node.js setup
+          uses: actions/setup-node@v6
+          with:
+            node-version: "24"
+            cache: npm
+            cache-dependency-path: backend/package-lock.json
+
+        - name: Install Backend dependencies
+          run: npm ci
+          working-directory: backend
+
+        - name: Run lint backend
+          run: npm run lint || echo "No lint script configured for backend"
+          working-directory: backend

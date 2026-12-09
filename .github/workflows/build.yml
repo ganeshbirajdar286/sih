@@ -30,5 +30,5 @@ jobs:
          with:
            name:  frontend-Build
            path: frontend/dist/
-           retention-days:5
+           retention-days: 5
       

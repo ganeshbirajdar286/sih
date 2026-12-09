@@ -26,37 +26,40 @@ jobs:
         language: ['frontend','backend']
 
     steps:
-     - name: Checkout code
-       uses: actions/checkout@v7
-     - name: Install node.js 
-       uses: actions/setup-node@6
-       with: 
-        node-version: '24'
-        cache: 'npm'
-        cache-dependency-path: ${{matrix.language}}/package-lock.json
-     - name:  Install dependencies
-       run: npm ci
-       working-directory: ${{matrix.language}}
-     - name: Run  test 
-       if: ${{matrix.language== frontend}}
-       run: npm  run test:run
-       working-directory: frontend
-       if: $${{matrix.language == backend}}
-       run: npm test
-       env:
-          MONGODB_URI: mongodb://admin:password@localhost:27017/test?authSource=admin
-          NODE_ENV: test
-       working-directory: backend
-     - name: Runing test  coverage files
-       run: npm  run test:coverage
-       working-directory: $${{matrix.language}}
-     - name: uploading coverage files
-       uses: action/upload-artificat@v4
-       if: always()
-       with: 
-        name: ${{matrix.language}}-coverage
-        path: ${{matrix.language}}/coverage/
-        retention-days: 30
+            - name: Checkout code
+              uses: actions/checkout@v7
+            - name: Install node.js 
+              uses: actions/setup-node@6
+              with: 
+                node-version: '24'
+                cache: 'npm'
+                cache-dependency-path: ${{matrix.language}}/package-lock.json
+            - name:  Install dependencies
+              run: npm ci
+              working-directory: ${{matrix.language}}
+            - name: Run  frontend  test 
+              if: ${{matrix.language== frontend}}
+              run: npm  run test:run
+              working-directory: frontend
+
+            - name: Run backend test
+              if: $${{matrix.language == backend}}
+              run: npm test
+              env:
+                  MONGODB_URI: mongodb://admin:password@localhost:27017/test?authSource=admin
+                  NODE_ENV: test
+              working-directory: backend
+              
+            - name: Runing test  coverage files
+              run: npm  run test:coverage
+              working-directory: $${{matrix.language}}
+            - name: uploading coverage files
+              uses: action/upload-artificat@v4
+              if: always()
+              with: 
+                name: ${{matrix.language}}-coverage
+                path: ${{matrix.language}}/coverage/
+                retention-days: 30
 
 
-       
+              

@@ -2,10 +2,11 @@ name: Notify on Failure
 on: workflow_call
 
 jobs:
-  runs-on: ubuntu-latest
-  if: failure()
+  failure-notification:
+   runs-on: ubuntu-latest
+   if: failure()
 
-  steps:
+   steps:
       - name: Send failure notification
         uses: actions/github-script@v7
         with:

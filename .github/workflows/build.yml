@@ -11,7 +11,7 @@ jobs:
          uses: actions/checkout@v7
 
        - name: setup node.js
-         uses: action/setup-node@v4
+         uses: actions/setup-node@v4
          with:
           node-version: '24'
           cache: 'npm'
@@ -26,7 +26,7 @@ jobs:
          working-directory: frontend
 
        - name: upload build artifacts
-         uses: actios/upload-artifact@v4
+         uses: actions/upload-artifact@v4
          with:
            name:  frontend-Build
            path: frontend/dist/

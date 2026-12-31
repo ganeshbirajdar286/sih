@@ -38,12 +38,12 @@ jobs:
               run: npm ci
               working-directory: ${{matrix.language}}
             - name: Run  frontend  test 
-              if: ${{matrix.language== frontend}}
+              if: ${{matrix.language== 'frontend'}}
               run: npm  run test:run
               working-directory: frontend
 
             - name: Run backend test
-              if: ${{matrix.language == backend}}
+              if: ${{matrix.language == 'backend'}}
               run: npm test
               env:
                   MONGODB_URI: mongodb://admin:password@localhost:27017/test?authSource=admin

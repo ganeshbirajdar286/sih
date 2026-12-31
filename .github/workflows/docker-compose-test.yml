@@ -1,110 +1,100 @@
-name: docker compose test
+name: Docker Compose Test
 
-on: workflow_call
+on:
+  workflow_call:
 
 jobs:
-   runs-on: ubuntu-latest
-   steps: 
-    - name: checkout code
-      uses: actions/checkout@v7
+  docker-compose-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
-    - name: set up docker buildx
-      uses: docker/setup-buildx-action@v3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-    - name: log  in to docker hub
-      uses: docker/login-action@v3
-      with: 
-        username: ${{ secrets.DOCKER_USERNAME }}
-        password: ${{ secrets.DOCKER_PASSWORD }} 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-    - name: create backend .env file
-      run: |
-        cat > backend/.env.docker << EOF
-        PORT=3009
-        MONGODB_URL=${{secrets.MONGODB_URI}}
-        JWT_SECRET=${{ secrets.JWT_SECRET }}
-        CLOUDINARY_CLOUD_NAME=${{ secrets.CLOUDINARY_CLOUD_NAME }}
-        CLOUDINARY_API_KEY=${{ secrets.CLOUDINARY_API_KEY }}
-        REDIS_URL=redis://redis:6379
-        CLOUDINARY_API_SECRET=${{ secrets.CLOUDINARY_API_SECRET }}
-        GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}
-        FRONTEND_URL=http://localhost:3002
-        NODE_ENV=production
-        EOF
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
 
-    - name: Start services with Docker Compose
-      run: |
-        docker compose up -d
+      - name: Create backend .env file
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          cat > backend/.env.docker << EOF
+          PORT=3009
+          MONGODB_URL=${MONGODB_URI}
+          JWT_SECRET=${JWT_SECRET}
+          CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME}
+          CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY}
+          REDIS_URL=redis://redis:6379
+          CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET}
+          GROQ_API_KEY=${GROQ_API_KEY}
+          FRONTEND_URL=http://localhost:3002
+          NODE_ENV=production
+          EOF
 
-    - name: Wait for backend startup
-      run: sleep 25
+      - name: Start services with Docker Compose
+        run: docker compose up -d
 
-    - name: Show container status
-      if: always()
-      run: |
-        docker ps -a
+      - name: Show initial container status
+        if: always()
+        run: docker compose ps -a
 
-    - name: Show compose logs
-      if: always()
-      run: |
-        docker compose logs
+      - name: Wait for services to be healthy
+        run: |
+          timeout 180 bash -c '
+            until docker compose ps --format json |
+              jq -se "length > 0 and all(.[]; .Health == \"healthy\")" > /dev/null; do
+              docker compose ps
+              sleep 5
+            done
+          '
 
-    - name: Show backend logs
-      if: always()
-      run: |
-        docker logs sih-backend-1 || true
+      - name: Show compose logs
+        if: always()
+        run: docker compose logs --no-color
 
-    - name: Show database logs
-      if: always()
-      run: |
-        docker logs sih-db-1 || true
+      - name: Test backend health endpoint
+        run: |
+          curl --retry 10 \
+               --retry-delay 5 \
+               --retry-connrefused \
+               --fail \
+               http://localhost:3009/health
 
-    - name: Show backend health details
-      if: always()
-      run: |
-        docker inspect --format='{{json .State.Health}}' sih-backend-1 || true
+      - name: Test frontend accessibility
+        run: |
+          for i in {1..20}; do
+            echo "Checking frontend... Attempt $i"
 
-    - name: Show backend container details
-      if: always()
-      run: |
-        docker inspect sih-backend-1 || true
+            if curl --fail --silent http://localhost:3002; then
+              echo "Frontend is accessible!"
+              exit 0
+            fi
 
-    - name: Wait for services to be healthy
-      run: |
-        timeout 180 bash -c 'until docker compose ps | grep -q "healthy"; do sleep 5; done'
+            sleep 5
+          done
 
-    - name: Check service logs
-      run: |
-        docker compose logs
+          echo "Frontend failed to start"
+          exit 1
 
-    - name: Test backend health endpoint
-      run: |
-        curl -f http://localhost:3009/health || exit 1
+      - name: Cleanup and Final Logs
+        if: always()
+        run: |
+          echo "=== FINAL CONTAINER STATUS ==="
+          docker compose ps -a
 
-    - name: Test frontend is accessible
-      run: |
-        for i in {1..20}; do
-          echo "Checking frontend... Attempt $i"
+          echo "=== FINAL COMPOSE LOGS ==="
+          docker compose logs --no-color
 
-          if curl -f http://localhost:3002; then
-            echo "Frontend is up!"
-            exit 0
-          fi
-
-          sleep 5
-        done
-
-        echo "Frontend failed to start"
-        docker compose logs web
-        exit 1
-
-    - name: Cleanup and Final Logs
-      if: always()
-      run: |
-        echo "=== FINAL CONTAINER STATUS ==="
-        docker ps -a
-
-        echo "=== FINAL COMPOSE LOGS ==="
-        docker compose logs
-
-        docker compose down
+          docker compose down -v

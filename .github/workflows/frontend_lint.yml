@@ -3,9 +3,6 @@ name: frontend_lint
 on: workflow_call
 
 jobs:
-  strategy:
-    fail-fast: false
-
     frontend-lint:
       runs-on: ubuntu-latest
 

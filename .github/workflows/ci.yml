@@ -55,5 +55,5 @@ jobs:
       secrets: inherit
 
     Failure: 
-     needs: [frontend-lint,backend-lint,Test,scan_secret,dockerfile-scan,dependencies,Build,docker-build,docker-compose]
+     needs: [frontend-lint,backend-lint,Test,scan-secret,dockerfile-scan,dependencies,Build,docker-build,docker-compose]
      uses: ./.github/workflow/notify-failure.yml

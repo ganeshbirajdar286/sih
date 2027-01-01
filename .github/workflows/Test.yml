@@ -52,7 +52,7 @@ jobs:
               
             - name: Runing test  coverage files
               run: npm  run test:coverage
-              working-directory: $${{matrix.language}}
+              working-directory: ${{matrix.language}}
             - name: uploading coverage files
               uses: actions/upload-artifact@v7
               if: always()

@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: swasthya-backend:latest
+          image: spidey8989/swasthya-backend:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3009

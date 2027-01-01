@@ -9,5 +9,5 @@ metadata:
 data:
   PORT: "3009"
   NODE_ENV: "production"
-  REDIS_URL: "redis://redis-service:6379"
-  FRONTEND_URL: "http://localhost,http://localhost:80,http://swasthya.local"
+  REDIS_URL: "redis://redis:6379"
+  FRONTEND_URL: "http://frontend-service.swasthya.svc.cluster.local:80"

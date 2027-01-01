@@ -1,0 +1,13 @@
+kind: persistentVolumeClaim 
+apiVersion: v1
+metadata:
+  name: mongodb-pvc 
+  namespace: swasthya
+spec:
+ accessModes:
+  - ReadWriteOnce
+ resources:
+   requests:
+     storage: 1Gi
+
+ storageClass: manual

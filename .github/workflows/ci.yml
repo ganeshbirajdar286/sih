@@ -36,7 +36,7 @@ jobs:
        uses: ./.github/workflow/dependency-scan.yml
 
     Build: 
-      needs: [Test,scan_secret,dependencies]
+      needs: [Test,scan-secret,dependencies]
       uses: ./.github/workflow/build.yml
    
     dockerfile-scan:

@@ -5,7 +5,7 @@ on: workflow_call
 jobs:
 
 
-    frontend-lint:
+    backend-lint:
       runs-on: ubuntu-latest
 
       steps:

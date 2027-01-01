@@ -12,8 +12,8 @@ jobs:
       fail-fast: true
       matrix:
         dockerfile:
-          - frontend/Dockerfile
-          - backend/Dockerfile
+          - frontend/dockerfile
+          - backend/dockerfile
 
     steps:
       - name: Checkout code

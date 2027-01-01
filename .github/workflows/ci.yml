@@ -46,7 +46,7 @@ jobs:
 
 
     docker-build:
-     needs: [Test,Build]
+     needs: [Test,Build,dockerfile-scan]
      uses: ./.github/workflows/docker-build.yml
      secrets: inherit
 

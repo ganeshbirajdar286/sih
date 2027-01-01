@@ -1,0 +1,143 @@
+name: dependency scan
+
+on:
+  workflow_call:
+
+jobs:
+  dependency-scan:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [frontend, backend]
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Node.js setup
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ${{ matrix.language }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.language }}
+        run: npm ci
+
+      - name: Create report directory
+        run: mkdir -p report
+
+      - name: Scan dependencies
+        working-directory: ${{ matrix.language }}
+        run: |
+          npm audit --json > ../report/${{ matrix.language }}-audit.json || true
+
+      - name: setup python
+        uses: actions/setup-python@v6
+        with: 
+          python-version: '3.12'
+
+      - name: Install ReportLab
+        run: python -m pip install reportlab
+
+      # 8. Generate PDF report
+      - name: Generate PDF report
+        run: |
+          python - <<'PY'
+          import json
+          from xml.sax.saxutils import escape
+          from reportlab.lib.pagesizes import A4
+          from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+          from reportlab.lib.styles import getSampleStyleSheet
+
+          language = "${{ matrix.language }}"
+          path = f"report/{language}-audit.json"
+
+          with open(path) as f:
+              data = json.load(f)
+
+          vulnerabilities = data.get("metadata", {}).get("vulnerabilities", {})
+
+          pdf = SimpleDocTemplate(
+              f"report/{language}-report.pdf",
+              pagesize=A4
+          )
+
+          styles = getSampleStyleSheet()
+
+          content = [
+              Paragraph(
+                  f"{language.title()} Dependency Audit",
+                  styles["Title"]
+              ),
+              Spacer(1, 20),
+              Paragraph(
+                  f"Total vulnerabilities: {vulnerabilities.get('total', 0)}",
+                  styles["Normal"]
+              ),
+              Spacer(1, 10)
+          ]
+
+          for severity in ["critical", "high", "moderate", "low", "info"]:
+              count = vulnerabilities.get(severity, 0)
+
+              content.append(
+                  Paragraph(
+                      f"{severity.title()}: {count}",
+                      styles["Normal"]
+                  )
+              )
+
+          content.append(Spacer(1, 20))
+
+          for name, advisory in data.get("vulnerabilities", {}).items():
+
+              content.append(
+                  Paragraph(
+                      escape(f"{name} - {advisory.get('severity', 'unknown')}"),
+                      styles["Heading3"]
+                  )
+              )
+
+              content.append(
+                  Paragraph(
+                      escape(str(advisory.get("range", "N/A"))),
+                      styles["Normal"]
+                  )
+              )
+
+              content.append(Spacer(1, 8))
+
+          pdf.build(content)
+
+          print(f"PDF generated: report/{language}-report.pdf")
+          PY
+
+
+      - name: Upload dependency reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.language }}-dependency-report
+          path: report/${{ matrix.language }}-*
+          retention-days: 5
+          if-no-files-found: warn
+
+
+
+      - name: Check critical vulnerabilities
+        working-directory: ${{ matrix.language }}
+        run: |
+          echo "Checking critical vulnerabilities..."
+
+          if ! npm audit --audit-level=critical; then
+            echo "::error title=Critical Vulnerability Detected::Critical vulnerabilities found in ${{ matrix.language }} dependencies. Check the npm audit output and download the dependency report."
+            exit 1
+          fi
+
+          echo "No critical vulnerabilities detected."
+
+          

@@ -1,0 +1,60 @@
+name: swasthya-ci-cd
+
+on:
+  push:
+    branches: [backend-chatbot]
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+   
+    frontend-lint:
+      uses: ./.github/workflows/frontend_lint.yml
+
+    backend-lint:
+      uses: ./.github/workflows/backend_lint.yml
+    
+    Test:
+      needs: [frontend-lint,backend-lint]
+      uses: ./.github/workflows/Test.yml
+      secrets: inherit
+    
+    scan-secret:
+      needs: [Test]
+      uses: ./.github/workflows/secret_scaning.yml
+      secrets: inherit
+
+    dependencies:
+       needs: [Test,scan-secret]
+       uses: ./.github/workflows/dependency-scan.yml
+
+    Build: 
+      needs: [Test,scan-secret,dependencies]
+      uses: ./.github/workflows/build.yml
+   
+    dockerfile-scan:
+       needs: [Build,dependencies]
+       uses: ./.github/workflows/docker-scan.yml
+
+
+    docker-build:
+     needs: [Test,Build,dockerfile-scan]
+     uses: ./.github/workflows/docker-build.yml
+     secrets: inherit
+
+    docker-compose:
+      needs: [docker-build]
+      uses: ./.github/workflows/docker-compose-test.yml
+      secrets: inherit
+
+    Failure: 
+     needs: [frontend-lint,backend-lint,Test,scan-secret,dockerfile-scan,dependencies,Build,docker-build,docker-compose]
+     uses: ./.github/workflows/notify-failure.yml

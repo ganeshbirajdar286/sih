@@ -144,3 +144,9 @@ dist
 .svelte-kit
 
 # End of https://www.toptal.com/developers/gitignore/api/node
+k8s/backend-secret.yaml
+
+
+# Kubernetes secrets
+k8s/backend-secert.yml
+k8s/mongodb-secret.yml

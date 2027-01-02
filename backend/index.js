@@ -63,6 +63,7 @@ console.log(numCPUs);
   };
 
   const app = express();
+app.set("trust proxy", 1);
   const server = createServer(app);
   const io = initializeSocket(server);
   app.set("io",io)

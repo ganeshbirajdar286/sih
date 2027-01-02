@@ -99,13 +99,20 @@ sih/
 │   ├── backend-deployment.yaml
 │   ├── backend-secret.yaml
 │   ├── backend-service.yaml
+│   ├── frontend-configmap.yml
 │   ├── frontend-deployment.yaml
 │   ├── frontend-service.yaml
 │   ├── ingress.yaml
+│   ├── kind-config.yml
 │   ├── kustomization.yaml
+│   ├── mongodb-deployment.yml
+│   ├── mongodb-networkpolicy.yml
+│   ├── mongodb-pv.yml
+│   ├── mongodb-pvc.yml
+│   ├── mongodb-service.yml
 │   ├── namespace.yaml
-│   ├── README.md
 │   ├── redis-deployment.yaml
+│   ├── redis-networkpolicy.yaml
 │   └── redis-service.yaml
 ├── backend/
 │   ├── config/
@@ -589,64 +596,157 @@ DOCKER_PASSWORD
 
 ### Kubernetes (k8s) Cluster Deployment
 
-The project contains complete, production-ready Kubernetes manifests split into modular, individual configuration files in the [`k8s/`](k8s/) directory.
+The project includes modular Kubernetes manifests in the [`k8s/`](k8s/) directory for deploying the full stack (Frontend, Backend, MongoDB StatefulSet, Redis, Ingress, and NetworkPolicies) inside the `swasthya` namespace.
+
+#### Prerequisites
+
+* `kubectl` configured against a Kubernetes cluster (for local Kind clusters, see [`k8s/kind-config.yml`](k8s/kind-config.yml))
+* A CNI plugin that enforces `NetworkPolicy` (e.g., **Calico** — [`k8s/kind-config.yml`](k8s/kind-config.yml) sets `disableDefaultCNI: true` and `podSubnet: 192.168.0.0/16` for this)
+* **NGINX Ingress Controller** (required by [`k8s/ingress.yaml`](k8s/ingress.yaml))
 
 #### Manifest Breakdown
-* **Namespace**: [`k8s/namespace.yaml`](k8s/namespace.yaml) (Namespace: `swasthya`)
-* **Environment Configuration**: [`k8s/backend-configmap.yaml`](k8s/backend-configmap.yaml) (Non-sensitive env vars: `PORT`, `NODE_ENV`, `REDIS_URL`, `FRONTEND_URL`)
-* **Secrets Configuration**: [`k8s/backend-secret.yaml`](k8s/backend-secret.yaml) (Sensitive credentials: `JWT_SECRET`, `MONGODB_URL`, `GROQ_API_KEY`, etc.)
-* **Redis**: [`k8s/redis-deployment.yaml`](k8s/redis-deployment.yaml) & [`k8s/redis-service.yaml`](k8s/redis-service.yaml)
-* **Backend Workload**: [`k8s/backend-deployment.yaml`](k8s/backend-deployment.yaml) (2 replicas, `/health` probes) & [`k8s/backend-service.yaml`](k8s/backend-service.yaml) (Port 3009)
-* **Frontend Workload**: [`k8s/frontend-deployment.yaml`](k8s/frontend-deployment.yaml) (2 replicas, Nginx) & [`k8s/frontend-service.yaml`](k8s/frontend-service.yaml) (Port 80)
-* **Ingress Routing**: [`k8s/ingress.yaml`](k8s/ingress.yaml) (NGINX Ingress routing `/api`, `/socket.io`, and `/`)
-* **Kustomize Orchestration**: [`k8s/kustomization.yaml`](k8s/kustomization.yaml)
 
-#### Quick Deployment Steps
+| Category | File(s) | Purpose |
+|----------|---------|---------|
+| **Namespace** | [`k8s/namespace.yaml`](k8s/namespace.yaml) | Creates the `swasthya` namespace |
+| **ConfigMaps** | [`k8s/backend-configmap.yaml`](k8s/backend-configmap.yaml), [`k8s/frontend-configmap.yml`](k8s/frontend-configmap.yml) | Non-sensitive backend env vars (`backend-config`) and Nginx reverse-proxy config (`nginx-config`) |
+| **Secrets** | [`k8s/backend-secret.yaml`](k8s/backend-secret.yaml), `mongodb-secret` *(create before deploy)* | Backend API/DB credentials and MongoDB root credentials |
+| **MongoDB Storage** | [`k8s/mongodb-pv.yml`](k8s/mongodb-pv.yml), [`k8s/mongodb-pvc.yml`](k8s/mongodb-pvc.yml) | `1Gi` `PersistentVolume` (`/mnt/data`, `storageClassName: manual`) and `PersistentVolumeClaim` (`mongodb-pvc`) |
+| **MongoDB** | [`k8s/mongodb-deployment.yml`](k8s/mongodb-deployment.yml), [`k8s/mongodb-service.yml`](k8s/mongodb-service.yml) | `StatefulSet` (`mongo:latest`, port `27017`) and headless `Service` (`mongodb`, `clusterIP: None`) |
+| **Redis** | [`k8s/redis-deployment.yaml`](k8s/redis-deployment.yaml), [`k8s/redis-service.yaml`](k8s/redis-service.yaml) | `Deployment` (`redis:alpine`, `--maxmemory-policy noeviction`) and `ClusterIP` `Service` (`redis`, port `6379`) |
+| **Backend** | [`k8s/backend-deployment.yaml`](k8s/backend-deployment.yaml), [`k8s/backend-service.yaml`](k8s/backend-service.yaml) | Node.js API `Deployment` (`/health` probes) and `ClusterIP` `Service` (`backend-service`, port `3009`) |
+| **Frontend** | [`k8s/frontend-deployment.yaml`](k8s/frontend-deployment.yaml), [`k8s/frontend-service.yaml`](k8s/frontend-service.yaml) | Nginx SPA `Deployment` and `NodePort` `Service` (`frontend-service`, port `80` → `nodePort: 30080`) |
+| **Network Policies** | [`k8s/mongodb-networkpolicy.yml`](k8s/mongodb-networkpolicy.yml), [`k8s/redis-networkpolicy.yaml`](k8s/redis-networkpolicy.yaml) | Restricts ingress on MongoDB (`27017`) and Redis (`6379`) **only** to pods labeled `app: backend` in `swasthya` |
+| **Ingress & Kind** | [`k8s/ingress.yaml`](k8s/ingress.yaml), [`k8s/kind-config.yml`](k8s/kind-config.yml), [`k8s/kustomization.yaml`](k8s/kustomization.yaml) | Routes `/api`, `/socket.io`, `/health`, and `/`; local Kind cluster definition; Kustomize manifest |
 
-1. **Build and Tag Container Images**:
+---
+
+#### Required Kubernetes Secrets
+
+Two Secrets are required in the `swasthya` namespace before starting workloads:
+
+##### 1. `mongodb-secret` (Required by [`k8s/mongodb-deployment.yml`](k8s/mongodb-deployment.yml))
+
+The MongoDB `StatefulSet` reads root credentials from a Secret named `mongodb-secret`:
+
+| Key | Env Var in MongoDB Pod | Description |
+|-----|------------------------|-------------|
+| `username` | `MONGO_INITDB_ROOT_USERNAME` | MongoDB root username |
+| `password` | `MONGO_INITDB_ROOT_PASSWORD` | MongoDB root password |
+
+Create it before applying [`k8s/mongodb-deployment.yml`](k8s/mongodb-deployment.yml) (otherwise the MongoDB pod will fail with `CreateContainerConfigError`):
+
+```bash
+kubectl create secret generic mongodb-secret \
+  -n swasthya \
+  --from-literal=username=admin \
+  --from-literal=password=your_strong_password
+```
+
+##### 2. `backend-secret` (Defined in [`k8s/backend-secret.yaml`](k8s/backend-secret.yaml))
+
+Loaded via `envFrom` in [`k8s/backend-deployment.yaml`](k8s/backend-deployment.yaml). Replace all placeholder values with your real credentials before applying (and never commit real production secrets to Git):
+
+| Key | Description |
+|-----|-------------|
+| `MONGODB_URL` | MongoDB connection string. For the in-cluster `StatefulSet`, use `mongodb://<username>:<password>@mongodb:27017/swasthya?authSource=admin` (matching `mongodb-secret`) |
+| `JWT_SECRET` | Secret key used to sign and verify JWT tokens |
+| `GROQ_API_KEY` | Groq API key for AI Ayurvedic diet chart generation |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name for media/report uploads |
+| `CLOUDINARY_API_KEY` | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret |
+| `DODO_PAYMENTS_API_KEY` | Dodo Payments API key |
+| `BREVO_API_KEY` | Brevo (email) API key |
+| `BREVO_VERIFIED_SENDER` | Verified sender email address in Brevo |
+
+> **Tip:** You can also create `backend-secret` directly via `kubectl create secret generic backend-secret -n swasthya --from-env-file=backend/.env` instead of committing values in [`k8s/backend-secret.yaml`](k8s/backend-secret.yaml).
+
+---
+
+#### Required ConfigMaps
+
+* **`backend-config`** ([`k8s/backend-configmap.yaml`](k8s/backend-configmap.yaml)):
+  * `PORT`: `"3009"`
+  * `NODE_ENV`: `"production"`
+  * `REDIS_URL`: `"redis://redis:6379"` *(matches `metadata.name: redis` in [`k8s/redis-service.yaml`](k8s/redis-service.yaml))*
+  * `FRONTEND_URL`: `"http://frontend-service.swasthya.svc.cluster.local:80"`
+* **`nginx-config`** ([`k8s/frontend-configmap.yml`](k8s/frontend-configmap.yml)):
+  * `nginx.conf`: Serves the built frontend SPA and proxies `/api/` to `http://backend-service.swasthya.svc.cluster.local:3009`.
+
+---
+
+#### Deployment Steps
+
+1. **(Optional — Local Kind Cluster with Calico for NetworkPolicies)**:
+   ```bash
+   kind create cluster --config k8s/kind-config.yml
+   kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.0/manifests/calico.yaml
+   ```
+
+2. **Build and Load Container Images** *(if not pulling pre-built images from Docker Hub)*:
    ```bash
    docker build -t swasthya-frontend:latest ./frontend
    docker build -t swasthya-backend:latest ./backend
-   ```
-   *(If deploying on Minikube: `minikube image load swasthya-frontend:latest` and `minikube image load swasthya-backend:latest`)*
-
-2. **Configure Secrets**:
-   Edit [`k8s/backend-secret.yaml`](k8s/backend-secret.yaml) with your actual MongoDB URI, JWT secret, and API keys.
-
-3. **Deploy via Kustomize (Single Command)**:
-   ```bash
-   kubectl apply -k k8s/
+   # For Kind:
+   # kind load docker-image swasthya-frontend:latest swasthya-backend:latest
+   # For Minikube:
+   # minikube image load swasthya-frontend:latest swasthya-backend:latest
    ```
 
-   *Or apply individual files in order:*
+3. **Create Namespace & Secrets**:
    ```bash
    kubectl apply -f k8s/namespace.yaml
-   kubectl apply -f k8s/backend-configmap.yaml
+
+   kubectl create secret generic mongodb-secret \
+     -n swasthya \
+     --from-literal=username=admin \
+     --from-literal=password=your_strong_password
+
+   # Update placeholders in k8s/backend-secret.yaml first, then apply:
    kubectl apply -f k8s/backend-secret.yaml
+   ```
+
+4. **Apply Storage, Databases, Network Policies, App Workloads & Ingress**:
+   ```bash
+   # MongoDB storage, StatefulSet, service & network policy
+   kubectl apply -f k8s/mongodb-pv.yml
+   kubectl apply -f k8s/mongodb-pvc.yml
+   kubectl apply -f k8s/mongodb-service.yml
+   kubectl apply -f k8s/mongodb-deployment.yml
+   kubectl apply -f k8s/mongodb-networkpolicy.yml
+
+   # Redis deployment, service & network policy
    kubectl apply -f k8s/redis-deployment.yaml
    kubectl apply -f k8s/redis-service.yaml
+   kubectl apply -f k8s/redis-networkpolicy.yaml
+
+   # ConfigMaps, backend, frontend & ingress
+   kubectl apply -f k8s/backend-configmap.yaml
    kubectl apply -f k8s/backend-deployment.yaml
    kubectl apply -f k8s/backend-service.yaml
+   kubectl apply -f k8s/frontend-configmap.yml
    kubectl apply -f k8s/frontend-deployment.yaml
    kubectl apply -f k8s/frontend-service.yaml
    kubectl apply -f k8s/ingress.yaml
    ```
 
-4. **Verify Deployment**:
+   *(Note: [`k8s/kustomization.yaml`](k8s/kustomization.yaml) currently covers the core app, Redis, and Ingress resources; apply the `mongodb-*`, `frontend-configmap.yml`, and `*-networkpolicy.*` files explicitly or add them to `kustomization.yaml` before running `kubectl apply -k k8s/`.)*
+
+5. **Verify Deployment & Policies**:
    ```bash
-   kubectl get all -n swasthya
+   kubectl get all,pvc,networkpolicy -n swasthya
    ```
 
-5. **Port Forwarding (Local Access)**:
-   ```bash
-   # Access Frontend on http://localhost:8080
-   kubectl port-forward -n swasthya svc/frontend-service 8080:80
+6. **Local Access**:
+   * **NodePort** (with [`k8s/kind-config.yml`](k8s/kind-config.yml) `hostPort: 30080`): `http://localhost:30080`
+   * **Port Forwarding**:
+     ```bash
+     # Frontend on http://localhost:8080
+     kubectl port-forward -n swasthya svc/frontend-service 8080:80
 
-   # Access Backend on http://localhost:3009
-   kubectl port-forward -n swasthya svc/backend-service 3009:3009
-   ```
-
-For full documentation and tuning options, refer to [`k8s/README.md`](k8s/README.md).
+     # Backend on http://localhost:3009
+     kubectl port-forward -n swasthya svc/backend-service 3009:3009
+     ```
 
 ---
 

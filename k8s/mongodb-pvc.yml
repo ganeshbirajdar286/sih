@@ -1,4 +1,4 @@
-kind: persistentVolumeClaim 
+kind: PersistentVolumeClaim 
 apiVersion: v1
 metadata:
   name: mongodb-pvc 
@@ -10,4 +10,4 @@ spec:
    requests:
      storage: 1Gi
 
- storageClass: manual
+ storageClassName: manual

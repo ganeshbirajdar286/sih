@@ -18,12 +18,14 @@ data:
         }
 
         location /api/ {
-            proxy_pass http://backend-service.swasthya.svc.cluster.local:3009/;
+            proxy_pass http://backend-service.swasthya.svc.cluster.local:3009;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
         }
     }
-  VITE_API_URL: "http://backend-service.swasthya.svc.cluster.local:3009"
-  NODE_ENV: "production"
+  # VITE_API_URL: "http://backend-service.swasthya.svc.cluster.local:3009" VITE_API_URL: Vite reads it only during npm run build, and copies the value into the JavaScript files. Your image is already built, and the running pod is just Nginx serving those files. Setting the variable now changes nothing.
+# Its value is also wrong for a browser: backend-service...cluster.local can't be resolved from Windows.
+
+ # NODE_ENV: "production"  NODE_ENV: your frontend pod runs Nginx, not Node. Vite sets production mode itself when it builds.

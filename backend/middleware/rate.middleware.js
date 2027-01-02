@@ -9,6 +9,7 @@ export const rateLimitMiddleware = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.originalUrl === "/health",
   store: new RedisStore({
     sendCommand: (...args) => redisClient.call(...args),
   }),

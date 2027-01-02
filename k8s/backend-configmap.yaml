@@ -10,4 +10,4 @@ data:
   PORT: "3009"
   NODE_ENV: "production"
   REDIS_URL: "redis://redis:6379"
-  FRONTEND_URL: "http://frontend-service.swasthya.svc.cluster.local:80"
+  FRONTEND_URL: "http://localhost:30080"

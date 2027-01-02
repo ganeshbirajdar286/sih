@@ -7,7 +7,7 @@ metadata:
     app: frontend
     app.kubernetes.io/part-of: swasthya
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: frontend
@@ -18,19 +18,8 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: spidey8989/swasthya-frontend:latest
+          image: spidey8989/swasthya-frontend:v2
           imagePullPolicy: IfNotPresent
-          env:
-            - name: NODE_ENV
-              valueFrom:
-                configMapKeyRef:
-                  name: nginx-config
-                  key: NODE_ENV
-            - name: VITE_API_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: nginx-config
-                  key: VITE_API_URL
           ports:
             - containerPort: 80
               name: http

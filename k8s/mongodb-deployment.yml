@@ -23,7 +23,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: mongodb
-          image: mongo:7.0
+          image: mongo:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 27017
@@ -41,20 +41,16 @@ spec:
                   key: password
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              cpu: 500m
+              cpu: 250m
               memory: 512Mi
+            limits:
+              cpu: 1
+              memory: 1Gi
           livenessProbe:
-            exec:
-              command:
-                - mongosh
-                - --quiet
-                - --eval
-                - "db.adminCommand('ping')"
+            tcpSocket:
+              port: 27017
             initialDelaySeconds: 20
-            periodSeconds: 10
+            periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 3
           readinessProbe:
@@ -65,9 +61,14 @@ spec:
                 - --eval
                 - "db.adminCommand('ping')"
             initialDelaySeconds: 10
-            periodSeconds: 5
-            timeoutSeconds: 3
+            periodSeconds: 15
+            timeoutSeconds: 15
             failureThreshold: 3
+          startupProbe:
+            tcpSocket: 
+              port: 27017
+            periodSeconds: 10
+            failureThreshold: 30
           volumeMounts:
             - name: mongodb-data
               mountPath: /data/db
